@@ -14,7 +14,7 @@ It builds on the Local Services charter (ucp#922), the Wix Universal Scheduling 
 ## Reproduce in one command
 
 ```sh
-npm install
+npm ci            # exact versions from package-lock.json (or: npm install)
 npm test
 ```
 

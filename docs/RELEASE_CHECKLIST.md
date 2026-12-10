@@ -47,3 +47,7 @@ Still to do at publication time:
 - [x] Every reason code the code can raise is in `schemas/refusal.schema.json` (tested).
 - [ ] Re-run on a second machine or against a PostgreSQL via `DATABASE_URL` and add the result to `docs/BENCHMARK.md`.
 - [ ] Have someone outside the project read SPEC.md section 9 (cooperation and compensation) for claims that overreach.
+
+## Fresh-clone check (10 December 2026)
+
+`git clone`, `npm install`, `npm test` in an empty directory on Windows 11, Node 24: all tests passed (see README). `package-lock.json` is now committed so `npm ci` reproduces exact dependency versions.
