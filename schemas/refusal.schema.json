@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/schemas/equipment-reservations/refusal.json",
+  "title": "Refusal",
+  "description": "A refusal with a stable reason code.",
+  "type": "object",
+  "required": [
+    "reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "reason": {
+      "enum": [
+        "slot_unavailable",
+        "unknown_resource",
+        "invalid_request",
+        "invalid_period",
+        "currency_mismatch",
+        "idempotency_conflict",
+        "hold_expired",
+        "invalid_transition",
+        "price_changed",
+        "unknown_hold",
+        "unknown_booking",
+        "budget_refused"
+      ]
+    },
+    "details": {
+      "type": "object",
+      "properties": {
+        "resource_id": {
+          "type": "string"
+        },
+        "requested": {
+          "type": "integer"
+        },
+        "free": {
+          "type": "integer"
+        },
+        "previous_total_minor": {
+          "type": "integer"
+        },
+        "new_total_minor": {
+          "type": "integer"
+        }
+      }
+    },
+    "fix": {
+      "type": "string"
+    }
+  },
+  "$defs": {
+    "instant": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$",
+      "description": "RFC 3339 UTC instant. Periods are half-open [start, end)."
+    },
+    "money": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Minor units (for example pence). Never a float."
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "line": {
+      "type": "object",
+      "required": [
+        "resource_id",
+        "quantity"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {
+          "type": "string"
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$",
+          "description": "Optional per-line start, for example a delivery slot before the hire. Defaults to the hold start."
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$",
+          "description": "RFC 3339 UTC instant. Periods are half-open [start, end)."
+        }
+      }
+    }
+  }
+}

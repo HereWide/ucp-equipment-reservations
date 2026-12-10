@@ -1,0 +1,12 @@
+{
+  "idempotency_key": "conf-2027-03-01-pkg-1",
+  "start": "2027-03-01T10:00:00Z",
+  "end": "2027-03-01T18:00:00Z",
+  "ttl_seconds": 900,
+  "lines": [
+    { "resource_id": "led-wall-3x2", "quantity": 2 },
+    { "resource_id": "technician-av", "quantity": 1 },
+    { "resource_id": "delivery-van", "quantity": 1, "start": "2027-03-01T08:00:00Z", "end": "2027-03-01T10:00:00Z" },
+    { "resource_id": "delivery-van", "quantity": 1, "start": "2027-03-01T18:00:00Z", "end": "2027-03-01T20:00:00Z" }
+  ]
+}

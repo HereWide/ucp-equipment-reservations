@@ -1,0 +1,1 @@
+{ "id": "hld_example", "state": "active", "start": "2027-03-01T10:00:00Z", "end": "2027-03-01T18:00:00Z", "expires_at": "2027-03-01T09:15:00Z", "total_minor": 146000, "currency": "GBP", "replaces_booking_id": null, "replayed": false }

@@ -1,0 +1,6 @@
+{
+  "comment": "Illustrative only. Hold maps to a checkout session, confirm to complete. The extension name is a placeholder vendor namespace; this is not an approved UCP capability.",
+  "create_checkout_session": { "extensions": { "com.example.equipment_reservations": { "hold": { "id": "hld_example", "expires_at": "2027-03-01T09:15:00Z" } } }, "status": "ready_for_complete" },
+  "complete_checkout": { "extensions": { "com.example.equipment_reservations": { "hold_id": "hld_example" } } },
+  "completed": { "order": { "booking_id": "bkg_example" } }
+}

@@ -1,0 +1,1 @@
+{ "reason": "slot_unavailable", "details": { "resource_id": "technician-av", "requested": 1, "free": 0 }, "fix": "Choose another period or another technician; no line of this request was held." }

@@ -1,0 +1,106 @@
+{
+  "at": "2026-12-10T11:39:37.653Z",
+  "node": "v26.8.1",
+  "platform": "win32-x64",
+  "poolSize": 20,
+  "contention": {
+    "requestsPerRound": 50,
+    "stock": 12,
+    "rounds": [
+      {
+        "holds": 6,
+        "units": 12,
+        "refused": 44,
+        "overAllocation": 0,
+        "throughputPerS": 215
+      },
+      {
+        "holds": 6,
+        "units": 12,
+        "refused": 44,
+        "overAllocation": 0,
+        "throughputPerS": 1047
+      },
+      {
+        "holds": 6,
+        "units": 12,
+        "refused": 44,
+        "overAllocation": 0,
+        "throughputPerS": 1216
+      }
+    ],
+    "p50Ms": 34,
+    "p95Ms": 142
+  },
+  "lastUnit": {
+    "rounds": 20,
+    "exactlyOne": 20
+  },
+  "allOrNothing": {
+    "refusedReason": "slot_unavailable",
+    "heldAfterRefusal": 0
+  },
+  "buffers": {
+    "bufferBeforeMin": 60,
+    "bufferAfterMin": 120,
+    "hireEnds": "14:00",
+    "start1659": "slot_unavailable",
+    "start1700": "ok",
+    "endsBefore0701": "slot_unavailable",
+    "endsBefore0700": "ok"
+  },
+  "package": {
+    "lines": 4,
+    "totalMinor": 146000,
+    "vanFreeDuringHire": true,
+    "secondPackageRefused": true
+  },
+  "reschedule": {
+    "sameDayMoveAtomic": true,
+    "failedRescheduleKeptOriginal": true,
+    "originalHoldReleased": true
+  },
+  "priceChangingReschedule": {
+    "oldTotalMinor": 90000,
+    "newTotalMinor": 180000,
+    "withoutApproval": "price_changed",
+    "wrongAmount": "price_changed",
+    "withExactApproval": "confirmed"
+  },
+  "expiry": {
+    "workers": 8,
+    "lapsed": 40,
+    "expiredTotal": 40,
+    "expiredTwice": 0,
+    "budgetReleasesOnce": 40
+  },
+  "budgetRefusal": {
+    "outcome": "refused",
+    "heldAfter": 0
+  },
+  "budgetCooperation": {
+    "happyPath": [
+      "reserve",
+      "commit"
+    ],
+    "lapsedBetweenSteps": {
+      "outcome": "refused",
+      "budgetCalls": [
+        "release"
+      ]
+    }
+  },
+  "uncertain": {
+    "lostReserve": "hold stays uncertain, survives expiry, reconciled by release",
+    "lostCommit": "booking uncertain, reconciled by cancel",
+    "automaticRetries": 0
+  },
+  "idempotency": {
+    "replayHoldSame": true,
+    "differentRequestSameKey": "idempotency_conflict",
+    "confirmTwiceSameBooking": true,
+    "tenConcurrentIdenticalRequests": {
+      "holds": 1
+    }
+  }
+}
