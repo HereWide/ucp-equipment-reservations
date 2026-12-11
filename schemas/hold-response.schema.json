@@ -50,6 +50,10 @@
     },
     "replayed": {
       "type": "boolean"
+    },
+    "price_delta_minor": {
+      "type": "integer",
+      "description": "Reschedule holds only: new total minus the booking's current total, in minor units. Negative when the move is cheaper. Non-zero means confirmation needs approved_total_minor (SPEC section 7)."
     }
   },
   "$defs": {
