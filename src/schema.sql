@@ -26,6 +26,7 @@ create table if not exists holds (
   expires_at timestamptz not null,
   replaces_booking_id text,
   budget_ref text,
+  budget_committed_at timestamptz,   -- set by bookWithBudget once the budget system has accepted the commit
   reason text,
   created_at timestamptz not null default now(),
   check (period_end > period_start),

@@ -36,6 +36,8 @@ See [docs/BENCHMARK.md](docs/BENCHMARK.md) for the method, the environment and t
 | 8 expiry workers over 40 lapsed holds | 40 expired, none twice, each attached budget hold released once |
 | Budget refusal | Equipment released at once |
 | Lost budget answer | Equipment stays held as `uncertain`, survives expiry, nothing retried; a person reconciles |
+| Reschedule into another currency with the same amount, or to another supplier | Refused (`currency_mismatch`, `invalid_request`); booking unchanged |
+| Booking with a budget repeated after an uncertain, refused or completed outcome | The recorded outcome is reported; 0 further budget calls |
 | Repeated and concurrent identical requests | One hold; confirm twice returns the same booking |
 
 Latency is a local indication, not a capacity claim. Correctness does not depend on timing: it comes from row locks in a fixed order and a check after the lock.
@@ -60,6 +62,7 @@ There are resources with quantities, packages of lines, and holds with a TTL tha
 - **A reference implementation for evaluating the draft, not a production service.** It uses one PostgreSQL database, with no high availability or multi-region deployment, no rate limiting and no operational tooling.
 - **Measurements come from one Windows development machine.** They indicate behaviour; they are not capacity claims. Correctness does not depend on them.
 - **This is not an approved UCP capability**, and no UCP council has reviewed it. The schemas' `$id` addresses under https://herewide.com resolve once they are hosted there; until then, use the files in [schemas/](schemas/).
+- **Callers are trusted; authentication is the deployment's job.** The reference limits every hold and booking to the requester that made it, but takes the requester's identity as an argument, and leaves restricting reconciliation to staff to the deployment. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#trust-model-callers-and-authentication).
 - **The budget cooperation is compensated, not distributed-atomic.** Each step is atomic on its own, failures are undone explicitly, and unknown outcomes are left for a person (SPEC.md section 9).
 - **Prices are per unit per started 24-hour period of the hire,** with no local-time-zone pricing, seasonal rates or deposits.
 - **No independent security review has taken place.** [SECURITY.md](SECURITY.md) and the specification's security section describe the threat model as written, not an external assessment.

@@ -32,7 +32,11 @@ export type HoldInput = { requester: string; idempotencyKey: string; start: stri
 export type Hold = { id: string; state: string; start: string; end: string; expiresAt: string; totalMinor: number; currency: string; replacesBookingId: string | null; replayed: boolean };
 export type Booking = { id: string; holdId: string; state: string; start: string; end: string; totalMinor: number; currency: string; replayed?: boolean };
 
-/** A separate system that holds money or budget. Only BudgetRefused is a definite "no"; any other failure means "outcome unknown". */
+/**
+ * A separate system that holds money or budget. Only BudgetRefused is a definite "no"; any other failure means "outcome unknown".
+ * `reserve` must be idempotent per idempotencyKey (bookWithBudget passes the hold id), and `commit` per (id, amount): repeating
+ * either with the same arguments must not create a second hold or a second commitment.
+ */
 export class BudgetRefused extends Error { readonly reason: string; constructor(reason = 'budget_refused') { super(reason); this.reason = reason; } }
 export interface BudgetHolds {
   reserve(r: { ref: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<{ id: string }>;
@@ -143,16 +147,26 @@ export class Reservations {
     try {
       return await this.tx(async (c) => {
         const exclude: string[] = [];
+        let original: { supplier: string; currency: string } | undefined;
         if (input.replacesBookingId) {
-          const b = await c.query<{ hold_id: string; state: string }>('select hold_id, state from bookings where id = $1 and requester = $2 for update', [input.replacesBookingId, input.requester]);
+          const b = await c.query<{ hold_id: string; state: string; currency: string }>('select hold_id, state, currency from bookings where id = $1 and requester = $2 for update', [input.replacesBookingId, input.requester]);
           if (b.rowCount === 0) throw new ReservationError('unknown_booking', 404);
           if (b.rows[0]!.state !== 'confirmed') throw new ReservationError('invalid_transition', 409, { state: b.rows[0]!.state });
+          const s = await c.query<{ supplier: string }>('select distinct r.supplier from hold_lines l join resources r on r.id = l.resource_id where l.hold_id = $1', [b.rows[0]!.hold_id]);
+          original = { supplier: s.rows[0]!.supplier, currency: b.rows[0]!.currency };
           // The booking's own stock is counted once, so an overlapping move works. A pending reschedule of the same booking is
           // superseded below in this transaction, so it must not block its replacement either.
           const pending = await c.query<{ id: string }>("select id from holds where replaces_booking_id = $1 and state = 'active'", [input.replacesBookingId]);
           exclude.push(b.rows[0]!.hold_id, ...pending.rows.map((x) => x.id));
         }
         const checked = await Reservations.check(c, p.lines, exclude);
+        // A reschedule moves a booking in time or onto other units; it never changes who supplies it or the currency it is priced
+        // in. Otherwise an equal number in another currency would pass as "price unchanged", and the price delta would be meaningless.
+        if (original) {
+          const r = checked[0]!.resource;
+          if (r.supplier !== original.supplier) throw new ReservationError('invalid_request', 422, { fix: 'A reschedule stays with the same supplier. Book the other supplier separately.' });
+          if (r.currency !== original.currency) throw new ReservationError('currency_mismatch', 422, { fix: 'A reschedule stays in the currency of the original booking.' });
+        }
         // After the resource locks: concurrent identical requests serialise here and the later one replays.
         const prior = await c.query('select * from holds where requester = $1 and idempotency_key = $2', [input.requester, input.idempotencyKey]);
         if (prior.rowCount) {
@@ -194,7 +208,7 @@ export class Reservations {
         const pre = await c.query<{ replaces_booking_id: string | null }>('select replaces_booking_id from holds where id = $1 and requester = $2', [holdId, opts.requester]);
         if (pre.rowCount === 0) throw new ReservationError('unknown_hold', 404);
         const replaces = pre.rows[0]!.replaces_booking_id;
-        const old = replaces ? (await c.query<{ id: string; hold_id: string; state: string; total_minor: string }>('select id, hold_id, state, total_minor::text from bookings where id = $1 for update', [replaces])).rows[0] : undefined;
+        const old = replaces ? (await c.query<{ id: string; hold_id: string; state: string; total_minor: string; currency: string }>('select id, hold_id, state, total_minor::text, currency from bookings where id = $1 for update', [replaces])).rows[0] : undefined;
         const hold = (await c.query('select * from holds where id = $1 for update', [holdId])).rows[0];
         if (hold.state === 'converted') {
           const b = (await c.query('select * from bookings where hold_id = $1', [holdId])).rows[0];
@@ -208,6 +222,8 @@ export class Reservations {
         if (hold.state === 'active' && (await c.query('select $1::timestamptz <= clock_timestamp() as gone', [hold.expires_at])).rows[0].gone) throw new ReservationError('hold_expired', 410);
         if (old) {
           if (old.state !== 'confirmed') throw new ReservationError('invalid_transition', 409, { state: old.state });
+          // Amounts are only comparable in one currency (also enforced when the replacement hold is made).
+          if (old.currency !== hold.currency) throw new ReservationError('currency_mismatch', 422);
           if (Number(old.total_minor) !== Number(hold.total_minor) && opts.approvedTotalMinor !== Number(hold.total_minor))
             throw new ReservationError('price_changed', 409, { previousTotalMinor: Number(old.total_minor), newTotalMinor: Number(hold.total_minor), fix: 'Re-quote, obtain authority for the new total, then confirm with approvedTotalMinor.' });
           await c.query(`update holds set state = 'released', reason = 'rescheduled' where id = $1`, [old.hold_id]);
@@ -265,6 +281,15 @@ export class Reservations {
   /** Equipment first, budget second, confirm third, commit last. Every step is atomic alone; failures are compensated, never assumed atomic together. */
   async bookWithBudget(input: HoldInput, budget: BudgetHolds): Promise<BookOutcome> {
     const hold = await this.hold(input);
+    // A repeat of an earlier call (same requester and key) reports what that call recorded. After an uncertain, refused or
+    // completed outcome it never calls the budget system again: no second reservation, no retried commit, no compensation
+    // that would undo a hold a person is reconciling.
+    if (hold.replayed && hold.state !== 'active') {
+      const recorded = await this.recordedOutcome(hold);
+      if (recorded) return recorded;
+      // Otherwise the earlier call confirmed the booking but did not record the commit (it stopped, or is still running):
+      // the steps below finish that same commitment, with the same budget hold and amount (see BudgetHolds).
+    }
     let ref: string;
     try {
       ref = (await budget.reserve({ ref: hold.id, amountMinor: hold.totalMinor, currency: hold.currency, idempotencyKey: hold.id })).id;
@@ -290,7 +315,22 @@ export class Reservations {
       await this.pool.query(`update bookings set state = 'uncertain' where id = $1 and state = 'confirmed'`, [booking.id]);
       return { outcome: 'uncertain', holdId: hold.id, booking: { ...booking, state: 'uncertain' } };
     }
+    // If this write is lost, a repeat re-sends the same commit, which BudgetHolds accepts idempotently.
+    await this.pool.query('update holds set budget_committed_at = now() where id = $1', [hold.id]).catch(() => undefined);
     return { outcome: 'confirmed', hold: { ...hold, state: 'converted' }, booking };
+  }
+
+  /** The outcome an earlier bookWithBudget call recorded for this hold, or null if it confirmed the booking without recording the commit. */
+  private async recordedOutcome(hold: Hold): Promise<BookOutcome | null> {
+    if (hold.state === 'uncertain') return { outcome: 'uncertain', holdId: hold.id };
+    const h = (await this.pool.query<{ reason: string | null; committed: boolean }>('select reason, budget_committed_at is not null as committed from holds where id = $1', [hold.id])).rows[0]!;
+    if (hold.state !== 'converted') return { outcome: 'refused', reason: hold.state === 'expired' ? 'hold_expired' : (h.reason ?? hold.state), holdId: hold.id };
+    const b = (await this.pool.query('select * from bookings where hold_id = $1', [hold.id])).rows[0];
+    if (!b) return { outcome: 'refused', reason: 'invalid_transition', holdId: hold.id };
+    const booking = { ...Reservations.booking(b), replayed: true };
+    if (booking.state === 'uncertain') return { outcome: 'uncertain', holdId: hold.id, booking };
+    if (h.committed) return { outcome: 'confirmed', hold, booking };
+    return null;
   }
 
   /** Turn a still-live active hold into `uncertain`. Same lock order and clock rule as `confirm`, so a lapsed hold whose stock a competitor has taken is never revived. */

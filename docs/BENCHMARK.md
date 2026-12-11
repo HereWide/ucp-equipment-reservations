@@ -1,6 +1,6 @@
 # Measured results
 
-All figures come from `npm test`, which writes `results/latest.json`. Three consecutive full runs are kept as `results/run-1.json` to `run-3.json`, and the tables below report them. The committed `latest.json` is a later run from a fresh clone (p50 37 ms, p95 147 ms, the same outcomes); every new run overwrites it. Every run passed all 17 tests (14 behaviour tests and 3 schema checks). Twelve regression tests added afterwards in `test/guarantees.test.ts` (partial overlaps, peak usage, buffers on both sides, lock ordering, expiry racing confirmation, state transitions, concurrent idempotency conflicts) record no timings and do not change the figures below.
+All figures come from `npm test`, which writes `results/latest.json`. Three consecutive full runs are kept as `results/run-1.json` to `run-3.json`, and the tables below report them. The committed `latest.json` is a later run from a fresh clone (p50 37 ms, p95 147 ms, the same outcomes); every new run overwrites it. Every run passed all 17 tests (14 behaviour tests and 3 schema checks). Twelve regression tests added afterwards in `test/guarantees.test.ts` (partial overlaps, peak usage, buffers on both sides, lock ordering, expiry racing confirmation, state transitions, concurrent idempotency conflicts) record no timings and do not change the figures below. Two more, added on 11 December 2026 after an external review (a reschedule keeps the supplier and currency; a repeated budget-cooperation call makes no further budget calls), also record outcomes only; the figures below were not re-measured.
 
 **Environment:** a Windows 11 development desktop (Intel Core i7-10700K, 16 logical CPUs, 16 GB RAM), also running other development services; Node.js 26.8.1; PostgreSQL 18.7 (embedded binaries, default settings, `max_connections=150`); a client pool of 20 connections; one database on localhost. These are local indications, not capacity claims. Each full run takes about 6 seconds.
 
@@ -36,6 +36,8 @@ One resource with stock 12 and a single shared period. In each round, 50 request
 | Hold lapses between budget reservation and confirmation | `hold_expired`; budget released |
 | Budget reservation answer lost | Hold `uncertain`; survives expiry; blocks others; no retry (budget saw one call); released by reconciliation |
 | Budget commit answer lost | Booking `uncertain`, blocks others; cancelled by reconciliation, then bookable |
+| Reschedule to a resource priced in EUR at the same number as the GBP booking; reschedule to another supplier | `currency_mismatch`; `invalid_request`. Nothing held, booking unchanged. A replacement hold in another currency is also refused at confirmation |
+| Booking with a budget repeated after a lost reserve, a lost commit, a refusal or a confirmation | The recorded outcome (`uncertain`, `uncertain`, `refused`, `confirmed`); 0 budget calls. A run stopped after confirmation but before the commit was recorded is finished once with the same budget hold |
 | Idempotency | Same key and request returns the same hold; different request on the same key gives `idempotency_conflict`; confirm twice returns the same booking; 10 concurrent identical requests created 1 hold |
 
 ## Limits of these results

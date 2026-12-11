@@ -161,6 +161,28 @@ describe('reschedule', () => {
     results.priceChangingReschedule = { oldTotalMinor: 90_000, newTotalMinor: 180_000, withoutApproval: refused.reason, wrongAmount: wrong.reason, withExactApproval: 'confirmed' };
   });
 
+  it('a reschedule keeps the supplier and the currency, even when the amount is numerically the same', async () => {
+    const r = await seed(db.pool, [{ id: 'led', stock: 1 }]); // GBP 10,000, supplier_<n>
+    const supplier = (await db.pool.query('select supplier from resources where id = $1', [r.led])).rows[0].supplier;
+    const eur = `${r.led}_eur`, other = `${r.led}_other`;
+    await db.pool.query(`insert into resources (id, supplier, kind, name, stock, currency, price_minor) values ($1, $2, 'equipment', 'LED wall (EUR)', 1, 'EUR', 10000), ($3, $4, 'equipment', 'LED wall (other supplier)', 1, 'GBP', 10000)`,
+      [eur, supplier, other, `${supplier}_other`]);
+    const b = await rs.confirm((await rs.hold(req({ lines: [{ resourceId: r.led!, quantity: 1 }] }))).id, { requester: 'agent_a' });
+    const move = (resourceId: string) => rs.reschedule({ bookingId: b.id, requester: 'agent_a', idempotencyKey: key(), start: T('10:00'), end: T('18:00'), lines: [{ resourceId, quantity: 1 }] });
+    const currency = await reason(move(eur));
+    const supplierChange = await reason(move(other));
+    const direct = await reason(rs.hold(req({ replacesBookingId: b.id, lines: [{ resourceId: eur, quantity: 1 }] })));
+    assert.deepEqual([currency, supplierChange, direct], ['currency_mismatch', 'invalid_request', 'currency_mismatch']);
+    assert.deepEqual([await held(eur), await held(other)], [0, 0]);
+    // Defence in depth: a replacement hold in another currency with the same number (however it was made) is not swapped in.
+    await db.pool.query(`insert into holds (id, requester, idempotency_key, fingerprint, state, period_start, period_end, total_minor, currency, expires_at, replaces_booking_id)
+      values ($1, 'agent_a', $1, 'x', 'active', $2, $3, 10000, 'EUR', now() + interval '10 minutes', $4)`, [`hld_eur_${b.id}`, T('10:00'), T('18:00'), b.id]);
+    assert.equal(await reason(rs.confirm(`hld_eur_${b.id}`, { requester: 'agent_a' })), 'currency_mismatch');
+    const kept = (await db.pool.query('select state, currency, total_minor::int as t, hold_id from bookings where id = $1', [b.id])).rows[0];
+    assert.deepEqual(kept, { state: 'confirmed', currency: 'GBP', t: 10_000, hold_id: b.holdId });
+    results.rescheduleConsistency = { otherCurrencySameAmount: currency, otherSupplier: supplierChange, confirmGuard: 'currency_mismatch', bookingUnchanged: true };
+  });
+
   it('cancelling frees the stock, and cancelling twice is harmless', async () => {
     const r = await seed(db.pool, [{ id: 'led', stock: 1 }]);
     const b = await rs.confirm((await rs.hold(req({ lines: [{ resourceId: r.led!, quantity: 1 }] }))).id, { requester: 'agent_a' });
@@ -247,6 +269,36 @@ describe('cooperation with a budget reservation', () => {
     assert.equal((await rs.reconcileBooking(bookingId, 'agent_a', 'cancelled')).state, 'cancelled');
     assert.equal(await reason(rs.hold(req({ requester: 'agent_b', lines: [{ resourceId: r2.led!, quantity: 1 }] }))), 'ok');
     results.uncertain = { lostReserve: 'hold stays uncertain, survives expiry, reconciled by release', lostCommit: 'booking uncertain, reconciled by cancel', automaticRetries: 0 };
+  });
+
+  it('repeating a call after an uncertain, refused or completed outcome never calls the budget system again', async () => {
+    const once = async (script: Parameters<typeof fakeBudget>[0]) => {
+      const r = await seed(db.pool, [{ id: 'led', stock: 1 }]);
+      const input = req({ lines: [{ resourceId: r.led!, quantity: 1 }] });
+      const first = await rs.bookWithBudget(input, fakeBudget(script));
+      const again = fakeBudget();
+      const second = await rs.bookWithBudget(input, again);
+      return { first, second, calls: again.log, holdId: (first as { holdId?: string }).holdId ?? (first as { hold: { id: string } }).hold.id, input };
+    };
+    const lostReserve = await once({ reserve: 'lost' });
+    assert.deepEqual([lostReserve.first.outcome, lostReserve.second.outcome, lostReserve.calls], ['uncertain', 'uncertain', []]);
+    assert.equal((await db.pool.query('select state from holds where id = $1', [lostReserve.holdId])).rows[0].state, 'uncertain');
+    const lostCommit = await once({ commit: 'lost' });
+    assert.deepEqual([lostCommit.first.outcome, lostCommit.second.outcome, lostCommit.calls], ['uncertain', 'uncertain', []]);
+    assert.equal((lostCommit.second as { booking: { state: string } }).booking.state, 'uncertain');
+    const refused = await once({ reserve: 'refuse' });
+    assert.deepEqual([refused.second.outcome, (refused.second as { reason: string }).reason, refused.calls], ['refused', 'budget_refused', []]);
+    const done = await once({});
+    assert.deepEqual([done.second.outcome, done.calls], ['confirmed', []]);
+    assert.equal((done.second as { booking: { id: string } }).booking.id, (done.first as { booking: { id: string } }).booking.id);
+    // The first call confirmed the booking but stopped before recording its commit: a repeat finishes that same commitment
+    // (same budget hold, same amount), once, and creates nothing new.
+    await db.pool.query('update holds set budget_committed_at = null where id = $1', [done.holdId]);
+    const resume = fakeBudget();
+    const resumed = await rs.bookWithBudget(done.input, resume);
+    assert.deepEqual([resumed.outcome, resume.log], ['confirmed', ['reserve', 'commit']]);
+    assert.equal(Number((await db.pool.query('select count(*) from bookings where hold_id = $1', [done.holdId])).rows[0].count), 1);
+    results.repeatedCalls = { afterLostReserve: { outcome: 'uncertain', budgetCalls: 0 }, afterLostCommit: { outcome: 'uncertain', budgetCalls: 0 }, afterRefusal: { outcome: 'refused', budgetCalls: 0 }, afterConfirmed: { outcome: 'confirmed', budgetCalls: 0 }, afterStopBeforeCommitRecorded: { outcome: 'confirmed', budgetCalls: resume.log } };
   });
 });
 

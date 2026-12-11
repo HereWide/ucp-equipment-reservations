@@ -96,7 +96,8 @@ A reschedule is **a new hold first, then the release of the old**.
 2. **The booking is untouched** until the new hold is confirmed. If the new hold fails (`slot_unavailable`, or the booking is cancelled or `uncertain` and the refusal is `invalid_transition`), the original booking and its stock are exactly as they were. A failure never releases the original.
 3. At most one reschedule is pending per booking: a new request supersedes the previous one.
 4. **Confirming the new hold** swaps it in for the old in one transaction: the booking now occupies the new hold, and the old hold is released.
-5. **Price changes need re-quote and re-authorisation** (following ucp#1128). The reschedule response carries `price_delta_minor`. If the new total differs from the booking's, confirmation MUST be refused as `price_changed` unless the caller passes `approved_total_minor` exactly equal to the new total. A dearer move needs the buyer's authority for the new total or at least the difference (see §9); a cheaper one needs the buyer's explicit acceptance, and any credit is the supplier's policy. A wrong or stale approval is refused the same way.
+5. **Supplier and currency stay the same.** The replacement hold MUST use the supplier and currency of the booking. Another supplier is refused as `invalid_request` and another currency as `currency_mismatch`, even when the amount is numerically the same, so `price_delta_minor` and the price rule below always compare amounts in one currency.
+6. **Price changes need re-quote and re-authorisation** (following ucp#1128). The reschedule response carries `price_delta_minor`. If the new total differs from the booking's, confirmation MUST be refused as `price_changed` unless the caller passes `approved_total_minor` exactly equal to the new total. A dearer move needs the buyer's authority for the new total or at least the difference (see §9); a cheaper one needs the buyer's explicit acceptance, and any credit is the supplier's policy. A wrong or stale approval is refused the same way.
 
 ## 8. Failure cases (stable reason codes)
 
@@ -106,7 +107,7 @@ A reschedule is **a new hold first, then the release of the old**.
 | `unknown_resource` | 404 | A resource id is not known | Fix the request |
 | `invalid_request` | 422 | Bad quantity, line count, TTL, or lines from more than one supplier | Fix the request |
 | `invalid_period` | 422 | Not an RFC 3339 UTC instant, or `end` not after `start` | Fix the request |
-| `currency_mismatch` | 422 | Lines priced in different currencies | Split the request |
+| `currency_mismatch` | 422 | Lines priced in different currencies, or a reschedule into a currency other than the booking's | Split the request, or book separately |
 | `idempotency_conflict` | 409 | Same key, different request | Use a new key |
 | `hold_expired` | 410 | The hold lapsed or was released | Request a new hold |
 | `invalid_transition` | 409 | The hold or booking cannot do this from its state | Read its state |
@@ -135,6 +136,8 @@ The booking is confirmed **only when both are held**:
 | The budget answer is **lost or ambiguous** (timeout, connection reset) | The equipment hold becomes `uncertain`: it stays held, expiry skips it, nothing is retried. A person reconciles: confirm or release |
 | The budget answer is lost **after the hold has lapsed** | The hold is not revived, because its stock may already be held by someone else: the outcome is `hold_expired`. Any budget that was reserved lapses by its own TTL, and reconciliation flags it |
 | The budget **commit** answer is lost after confirmation | The booking becomes `uncertain`: equipment confirmed, money unknown. A person reconciles: it stands, or it is cancelled |
+
+**Repeating the whole sequence** with the same requester and idempotency key reports the outcome already recorded for that hold (`uncertain`, `refused` or `confirmed`) and makes no further call to the budget system. Only a sequence that stopped after confirmation but before the commit was recorded is finished, with the same budget hold and amount; the budget system MUST therefore treat a repeated reserve (same key) and commit (same hold and amount) as the same operation.
 
 Only an explicit refusal is treated as a "no". Any other failure is treated as "outcome unknown", because an automatic retry or compensation on an unknown outcome can double-book or double-spend. A separate reconciliation check SHOULD flag the three disagreements that can still arise: a hold lapsed with budget still held, a confirmed booking with no committed budget, and committed budget with no confirmed booking.
 
@@ -172,8 +175,8 @@ In UCP's extension model this draft would be a vendor extension that declares `e
 - **Deadlock:** the fixed lock order.
 - **Resource exhaustion by holds:** an agent can hold stock it never confirms. Mitigations: short TTLs, a cap on lines (50) and on TTL (24 hours), per-requester rate limits and quotas on active holds (a supplier policy, not implemented in the reference).
 - **Duplicate bookings:** idempotency keys, and replay of a converted hold.
-- **Unsafe retries of ambiguous outcomes:** `uncertain` is never retried automatically.
-- **Cross-requester access:** holds and bookings are read and changed only by the requester that created them. A real supplier also needs authentication of agents, which this draft assumes (UCP identity linking).
+- **Unsafe retries of ambiguous outcomes:** `uncertain` is never retried automatically, and repeating a request after any recorded outcome makes no further budget call (§9).
+- **Cross-requester access:** holds and bookings are read and changed only by the requester that created them. A real supplier also needs authentication of agents, which this draft assumes (UCP identity linking), and must restrict reconciliation to people rather than the requesting agent. The reference implementation documents what each call trusts (docs/ARCHITECTURE.md, "Trust model").
 - **Stale availability:** a query can be out of date by the time a hold is requested. The hold is the authority, not the query.
 
 ## 12. Privacy considerations
