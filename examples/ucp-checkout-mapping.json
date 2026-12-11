@@ -1,6 +1,21 @@
 {
-  "comment": "Illustrative only. Hold maps to a checkout session, confirm to complete. The extension name is an experimental vendor namespace; this is not an approved UCP capability.",
-  "create_checkout_session": { "extensions": { "com.herewide.local_services.equipment_reservations": { "hold": { "id": "hld_example", "expires_at": "2027-03-01T09:15:00Z" } } }, "status": "ready_for_complete" },
-  "complete_checkout": { "extensions": { "com.herewide.local_services.equipment_reservations": { "hold_id": "hld_example" } } },
-  "completed": { "order": { "booking_id": "bkg_example" } }
+  "comment": "Illustrative only; not an approved UCP capability. Following UCP's extension model (release 2026-08-25), the vendor extension is declared in the business profile with `extends: dev.ucp.shopping.checkout` and a schema URL on the origin matching its namespace authority, and it adds top-level fields to the checkout object rather than an `extensions` wrapper. The field names `equipment_hold` (a hold, schemas/hold-response.schema.json) and `equipment_booking` (schemas/booking.schema.json) are choices of this draft; the checkout extension schema that composes them is not written yet. A hold maps to Create Checkout, confirmation to Complete Checkout.",
+  "business_profile_capability": {
+    "com.herewide.local_services.equipment_reservations": [
+      {
+        "version": "2026-12-10",
+        "spec": "https://github.com/HereWide/ucp-equipment-reservations/blob/main/SPEC.md",
+        "schema": "https://herewide.com/ucp/schemas/equipment-reservations/checkout-extension.json",
+        "extends": "dev.ucp.shopping.checkout"
+      }
+    ]
+  },
+  "create_checkout_response": {
+    "status": "ready_for_complete",
+    "equipment_hold": { "id": "hld_example", "state": "active", "start": "2027-03-01T10:00:00Z", "end": "2027-03-01T18:00:00Z", "expires_at": "2027-03-01T09:15:00Z", "total_minor": 146000, "currency": "GBP", "replaces_booking_id": null }
+  },
+  "complete_checkout_response": {
+    "status": "completed",
+    "equipment_booking": { "id": "bkg_example", "hold_id": "hld_example", "state": "confirmed", "start": "2027-03-01T10:00:00Z", "end": "2027-03-01T18:00:00Z", "total_minor": 146000, "currency": "GBP" }
+  }
 }
