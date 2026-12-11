@@ -1,6 +1,6 @@
 # Measured results
 
-All figures come from `npm test`, which writes `results/latest.json`. Three consecutive full runs are kept as `results/run-1.json` to `run-3.json`; `latest.json` is a copy of the last. Every run passed all 17 tests (14 behaviour tests and 3 schema checks).
+All figures come from `npm test`, which writes `results/latest.json`. Three consecutive full runs are kept as `results/run-1.json` to `run-3.json`; `latest.json` is a copy of the last. Every run passed all 17 tests (14 behaviour tests and 3 schema checks). Twelve regression tests added afterwards in `test/guarantees.test.ts` (partial overlaps, peak usage, buffers on both sides, lock ordering, expiry racing confirmation, state transitions, concurrent idempotency conflicts) record no timings and do not change the figures below.
 
 **Environment:** a Windows 11 development desktop (Intel Core i7-10700K, 16 logical CPUs, 16 GB RAM), also running other development services; Node.js 26.8.1; PostgreSQL 18.7 (embedded binaries, default settings, `max_connections=150`); a client pool of 20 connections; one database on localhost. These are local indications, not capacity claims. Each full run takes about 6 seconds.
 
@@ -42,7 +42,7 @@ One resource with stock 12 and a single shared period. In each round, 50 request
 
 - One machine, one database, localhost, no network latency; the client and the server share the CPU.
 - The same quantity pattern in every round, so the number of winners (6 holds, 12 units) is the same each time. Order within a round varies; the totals do not.
-- Over-allocation was tested at one shared period. Partially overlapping periods and buffers are tested for correctness in single-threaded scenarios, not under concurrency.
+- Over-allocation was tested at one shared period. Partially overlapping periods and buffers are tested for correctness in single-threaded scenarios. The concurrent tests cover packages over overlapping resource sets requested in different orders, reschedules onto other resources, and expiry racing confirmation, at one shared period each.
 - The reference does not model staff working hours, quotas or alternatives.
 
 ## How to reproduce
