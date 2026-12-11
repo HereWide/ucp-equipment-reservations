@@ -91,17 +91,17 @@ export class Reservations {
   }
 
   /** Occupied rows of one resource overlapping [from, to): converted and uncertain holds always, active holds until they expire. */
-  private static async occupied(c: pg.PoolClient, resourceId: string, from: number, to: number, excludeHold: string | null) {
+  private static async occupied(c: pg.PoolClient, resourceId: string, from: number, to: number, exclude: string[]) {
     const r = await c.query<{ s: Date; e: Date; q: number }>(
       `select l.occ_start as s, l.occ_end as e, l.quantity as q from hold_lines l join holds h on h.id = l.hold_id
-        where l.resource_id = $1 and l.occ_start < $3 and l.occ_end > $2 and ($4::text is null or h.id <> $4)
+        where l.resource_id = $1 and l.occ_start < $3 and l.occ_end > $2 and h.id <> all($4::text[])
           and (h.state in ('converted', 'uncertain') or (h.state = 'active' and h.expires_at > clock_timestamp()))`,
-      [resourceId, new Date(from), new Date(to), excludeHold]);
+      [resourceId, new Date(from), new Date(to), exclude]);
     return r.rows.map((x) => ({ s: x.s.getTime(), e: x.e.getTime(), q: x.q }));
   }
 
   /** Lock the resources in id order, then compute free quantity per line, counting earlier lines of the same request. */
-  private static async check(c: pg.PoolClient, lines: Line[], excludeHold: string | null) {
+  private static async check(c: pg.PoolClient, lines: Line[], exclude: string[]) {
     const ids = [...new Set(lines.map((l) => l.resourceId))].sort();
     const res = await c.query<{ id: string; supplier: string; stock: number; buffer_before_s: number; buffer_after_s: number; currency: string; price_minor: string }>(
       'select id, supplier, stock, buffer_before_s, buffer_after_s, currency, price_minor::text from resources where id = any($1) order by id for update', [ids]);
@@ -114,7 +114,7 @@ export class Reservations {
     for (const l of lines) {
       const r = byId.get(l.resourceId)!;
       const occ = { s: l.s - r.before, e: l.e + r.after };
-      const rows = [...(await Reservations.occupied(c, r.id, occ.s, occ.e, excludeHold)), ...placed.filter((p) => p.resourceId === r.id && p.s < occ.e && p.e > occ.s)];
+      const rows = [...(await Reservations.occupied(c, r.id, occ.s, occ.e, exclude)), ...placed.filter((p) => p.resourceId === r.id && p.s < occ.e && p.e > occ.s)];
       const free = r.stock - peak(rows, occ.s, occ.e);
       out.push({ ...l, occ, free, ok: l.quantity <= free, resource: r });
       placed.push({ resourceId: r.id, s: occ.s, e: occ.e, q: l.quantity });
@@ -125,7 +125,7 @@ export class Reservations {
   /** What is free for these lines. Holds nothing, so the answer may be stale by the time a hold is requested. */
   async availability(input: { start: string; end: string; lines: LineInput[] }) {
     const p = Reservations.lines(input);
-    const checked = await this.tx((c) => Reservations.check(c, p.lines, null));
+    const checked = await this.tx((c) => Reservations.check(c, p.lines, []));
     return { available: checked.every((l) => l.ok), lines: checked.map((l) => ({ resourceId: l.resourceId, requested: l.quantity, free: Math.max(0, l.free), available: l.ok })) };
   }
 
@@ -142,12 +142,15 @@ export class Reservations {
     const fingerprint = createHash('sha256').update(JSON.stringify([p.start, p.end, norm, input.replacesBookingId ?? null])).digest('base64url');
     try {
       return await this.tx(async (c) => {
-        let exclude: string | null = null;
+        const exclude: string[] = [];
         if (input.replacesBookingId) {
           const b = await c.query<{ hold_id: string; state: string }>('select hold_id, state from bookings where id = $1 and requester = $2 for update', [input.replacesBookingId, input.requester]);
           if (b.rowCount === 0) throw new ReservationError('unknown_booking', 404);
           if (b.rows[0]!.state !== 'confirmed') throw new ReservationError('invalid_transition', 409, { state: b.rows[0]!.state });
-          exclude = b.rows[0]!.hold_id; // the booking's own stock is counted once, so an overlapping move works
+          // The booking's own stock is counted once, so an overlapping move works. A pending reschedule of the same booking is
+          // superseded below in this transaction, so it must not block its replacement either.
+          const pending = await c.query<{ id: string }>("select id from holds where replaces_booking_id = $1 and state = 'active'", [input.replacesBookingId]);
+          exclude.push(b.rows[0]!.hold_id, ...pending.rows.map((x) => x.id));
         }
         const checked = await Reservations.check(c, p.lines, exclude);
         // After the resource locks: concurrent identical requests serialise here and the later one replays.
