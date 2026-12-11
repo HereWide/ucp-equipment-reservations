@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schemas/equipment-reservations/reschedule.json",
+  "$id": "https://herewide.com/ucp/schemas/equipment-reservations/reschedule.json",
   "title": "Reschedule request and confirmation",
   "description": "Request: a new hold that replaces a booking. Confirmation of a price-changing reschedule must carry approved_total_minor equal to the new total, or it is refused as price_changed.",
   "type": "object",

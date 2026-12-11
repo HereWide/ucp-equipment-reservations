@@ -4,6 +4,15 @@
   "private": true,
   "description": "Reference implementation and draft specification: atomic multi-resource equipment holds, buffers, rescheduling and budget cooperation for agentic commerce (UCP Local Services).",
   "license": "Apache-2.0",
+  "author": "Herewide (https://herewide.com)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HereWide/ucp-equipment-reservations.git"
+  },
+  "homepage": "https://github.com/HereWide/ucp-equipment-reservations#readme",
+  "bugs": {
+    "url": "https://github.com/HereWide/ucp-equipment-reservations/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=23.6"

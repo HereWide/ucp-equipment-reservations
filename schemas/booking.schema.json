@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.com/schemas/equipment-reservations/booking.json",
+  "$id": "https://herewide.com/ucp/schemas/equipment-reservations/booking.json",
   "title": "Booking",
   "description": "A confirmed booking. `uncertain` means the equipment is confirmed but a cooperating system (for example a budget commit) has an unknown outcome and a person must reconcile.",
   "type": "object",

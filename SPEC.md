@@ -1,6 +1,6 @@
 # Multi-resource equipment reservations for agentic commerce
 
-**Status:** experimental draft (0.1, 10 December 2026). This is **not** an approved UCP capability. The extension name used in the examples (`com.example.equipment_reservations`) is a placeholder vendor namespace. Final naming and schema hosting follow UCP's namespace authority rules. The key words MUST, SHOULD and MAY are used as in RFC 2119, for discussion; nothing here is normative until a council adopts it.
+**Status:** experimental draft (0.1, 10 December 2026). This is **not** an approved UCP capability. The extension name used in the examples, `com.herewide.local_services.equipment_reservations`, is a vendor namespace under a domain Herewide controls, as UCP's namespace authority rules require; its schemas are to be hosted at the matching https://herewide.com origin. A UCP council may rename it on adoption. The key words MUST, SHOULD and MAY are used as in RFC 2119, for discussion; nothing here is normative until a council adopts it.
 
 Wire names are `snake_case` (see [schemas/](schemas/)). The reference implementation uses `camelCase` internally; that is a language convention, not part of the proposal.
 
@@ -31,7 +31,7 @@ This draft does not propose a competing scheduling standard. It adds one require
 | **ucp#1128** (Flyger1an) | Price-changing reschedule: quote first, keep the original until the buyer approves | Adopted in §7 and tested for multi-line holds |
 | **ucp discussion #1165** (mortgages11-sketch) | Quote-first enquiry that precedes any slot | Out of scope here; a quote leads to a hold, which this draft covers |
 | **UCP lodging vertical** | Shipped precedent for availability, holds and cancellation | Same lifecycle shape; no room or rate inventory here |
-| **[ucp-purchasing-authority](../ucp-purchasing-authority/SPEC.md)** (sibling draft) | Concurrency-safe organisational budget reservation | §9: the two reservations cooperate |
+| **[ucp-purchasing-authority](https://github.com/HereWide/ucp-purchasing-authority/blob/main/SPEC.md)** (sibling draft) | Concurrency-safe organisational budget reservation | §9: the two reservations cooperate |
 
 We did not use `ligament-oss/ucp-scheduling-extension` (no licence). Nothing in this repository is derived from another party's code.
 
@@ -118,7 +118,7 @@ A refusal never leaves a partial hold behind.
 
 ## 9. Cooperation with a purchasing-authority or budget reservation
 
-In practice an organisation's money is reserved in a different system from the supplier's equipment. See the sibling draft [ucp-purchasing-authority](../ucp-purchasing-authority/SPEC.md), which specifies a concurrency-safe budget reservation. This draft does **not** claim distributed atomicity across the two. Each step is atomic on its own, failures are compensated explicitly, and anything ambiguous is left for a person.
+In practice an organisation's money is reserved in a different system from the supplier's equipment. See the sibling draft [ucp-purchasing-authority](https://github.com/HereWide/ucp-purchasing-authority/blob/main/SPEC.md), which specifies a concurrency-safe budget reservation. This draft does **not** claim distributed atomicity across the two. Each step is atomic on its own, failures are compensated explicitly, and anything ambiguous is left for a person.
 
 The booking is confirmed **only when both are held**:
 

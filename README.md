@@ -1,6 +1,6 @@
 # Multi-resource equipment reservations for agentic commerce (UCP Local Services): draft specification and reference implementation
 
-> **Experimental.** This is a proposal and a working reference implementation. It is not an approved Universal Commerce Protocol capability. The vendor namespace in the examples (`com.example.equipment_reservations`) is a placeholder.
+> **Experimental.** This is a proposal and a working reference implementation. It is not an approved Universal Commerce Protocol capability. It uses the vendor namespace `com.herewide.local_services.equipment_reservations`, under a domain Herewide controls, as UCP's namespace rule requires; the name does not imply approval.
 
 Commercial equipment hire is rarely one resource. A conference package is equipment with quantities, accessories, a technician, and delivery and collection slots, each with buffers between hires. An agent that holds five of six lines has not booked anything, and a reschedule that drops the original before the new dates are secured can lose the booking. This repository specifies and demonstrates how to hold, confirm, reschedule and cancel such a package safely, and how it cooperates with a separate budget reservation.
 
@@ -42,10 +42,32 @@ Latency is a local indication, not a capacity claim. Correctness does not depend
 
 ## Relationship to the purchasing-authority draft
 
-The sibling draft [ucp-purchasing-authority](../ucp-purchasing-authority/) reserves an organisation's budget. This draft reserves the equipment. SPEC.md section 9 shows how they cooperate without claiming distributed atomicity: each step is atomic alone, failures are compensated explicitly, and unknown outcomes are left for a person.
+The sibling draft [ucp-purchasing-authority](https://github.com/HereWide/ucp-purchasing-authority) reserves an organisation's budget. This draft reserves the equipment. SPEC.md section 9 shows how they cooperate without claiming distributed atomicity: each step is atomic alone, failures are compensated explicitly, and unknown outcomes are left for a person.
 
-## Status, contributing and licence
+## Commercial examples
 
-- **Status:** draft 0.1, open for discussion with the UCP Local Services community. See [CONTRIBUTING.md](CONTRIBUTING.md).
-- **Security:** see [SECURITY.md](SECURITY.md) and sections 5 and 11 of the specification.
-- **Licence:** Apache License 2.0, the same as the UCP specification. Contributions to the upstream UCP repositories require Google's CLA. This repository needs none, but it accepts contributions under Apache-2.0 with a Developer Certificate of Origin sign-off.
+- **A conference package.** Two projectors, six microphones, a technician, and delivery and collection slots, with set-up and recovery buffers around the hire. An agent either holds every line, or nothing at all (`slot_unavailable` names the line that failed). It never ends up with five of six.
+- **The last unit.** Two agents want the last lighting rig for the same Saturday. Exactly one gets it (measured: 20 of 20 rounds).
+- **A wedding moved by a week.** The new dates are held first. If they are not available, the original booking and its stock are untouched. If the price changes, the reschedule is refused until the exact new total is approved.
+- **Booking with a company budget.** Equipment is held, then the buyer's budget is reserved. If the budget is refused, the equipment is released at once. If the budget answer is lost, the equipment stays held as `uncertain` for a person to reconcile, so nothing is double-booked or silently dropped.
+
+## Architecture
+
+There are resources with quantities, packages of lines, and holds with a TTL that become bookings on confirmation. Every operation locks the affected resources in a fixed order and re-checks availability, including buffers, after taking the lock. That is why concurrent requests cannot over-allocate and do not deadlock. Periods are half-open UTC intervals, and money is integer minor units. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [SPEC.md](SPEC.md) sections 3 to 9.
+
+## Limitations
+
+- **A reference implementation for evaluating the draft, not a production service.** It uses one PostgreSQL database, with no high availability or multi-region deployment, no rate limiting and no operational tooling.
+- **Measurements come from one Windows development machine.** They indicate behaviour; they are not capacity claims. Correctness does not depend on them.
+- **This is not an approved UCP capability**, and no UCP council has reviewed it. The schemas' `$id` addresses under https://herewide.com resolve once they are hosted there; until then, use the files in [schemas/](schemas/).
+- **The budget cooperation is compensated, not distributed-atomic.** Each step is atomic on its own, failures are undone explicitly, and unknown outcomes are left for a person (SPEC.md section 9).
+- **Prices are per unit per started UTC day,** with no local-time-zone pricing, seasonal rates or deposits.
+- **No independent security review has taken place.** [SECURITY.md](SECURITY.md) and the specification's security section describe the threat model as written, not an external assessment.
+
+## Status, maintainer and licence
+
+- **Status:** experimental draft 0.1, open for discussion with the UCP Local Services communities. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Maintainer:** [Herewide](https://herewide.com), which builds commercial infrastructure for agentic commerce and so has a commercial interest in this area. The draft is published under Apache-2.0 so that anyone can implement it without Herewide or its products.
+- **Attribution:** ideas taken from public UCP discussions and other open work are credited in [SPEC.md](SPEC.md) section 2.
+- **Security:** see [SECURITY.md](SECURITY.md). Report vulnerabilities privately through GitHub's private vulnerability reporting.
+- **Licence:** Apache License 2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)), the same as the UCP specification. Contributions here are accepted under Apache-2.0 with a Developer Certificate of Origin sign-off. Contributions to the upstream UCP repositories separately require Google's CLA.
