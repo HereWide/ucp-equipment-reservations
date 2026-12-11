@@ -50,7 +50,7 @@
     "price_minor": {
       "type": "integer",
       "minimum": 0,
-      "description": "Per unit, per started UTC day of the hire (illustrative pricing)."
+      "description": "Per unit, per started 24-hour period of the hire (illustrative pricing)."
     }
   },
   "$defs": {

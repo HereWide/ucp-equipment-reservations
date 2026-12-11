@@ -19,21 +19,21 @@ An agent buying on behalf of an organisation makes each of these more likely: it
 
 ## 2. What exists, and how this builds on it
 
-This draft does not propose a competing scheduling standard. It adds one requirement set (atomic multi-resource holds with quantities and buffers) on top of work already in progress. Credit, as read on 10 December 2026:
+This draft does not propose a competing scheduling standard. It adds one requirement set (atomic multi-resource holds with quantities and buffers) on top of work already in progress. Credit, as read on 10 December 2026 and rechecked on 11 December 2026 against UCP release 2026-08-25 (with the main branch for drafts not yet released) and USP version 2026-08-20:
 
 | Prior work | What it gives | What this draft adds |
 |---|---|---|
-| **ucp#922** (Local Services charter) | Rentals and holds are in scope | Concrete behaviour for equipment hire |
-| **Wix Universal Scheduling Protocol** (Apache-2.0) | Terms: resources, `rental` vertical, holds with `active`/`expired`/`released`/`converted`, hold conversion and its failure matrix, `slot_unavailable`, `hold_expired`, idempotent replay of a converted hold | Hold over *several* resources at once, with quantities, buffers and per-line periods |
+| **ucp#922** (issue: Local Services charter) | Rentals and holds are in scope | Concrete behaviour for equipment hire |
+| **Wix Universal Scheduling Protocol** (USP, Apache-2.0) | Terms: resources and resource requirements, `rental` vertical, holds with `active`/`expired`/`released`/`converted`, hold conversion and its failure matrix, `slot_unavailable`, `hold_expired`, `invalid_transition`, idempotent replay of a converted hold; service-level `buffer_before` and `buffer_after` | One hold over *several* resources at once, with per-line quantities of interchangeable stock and per-line periods; buffers on the resource rather than the service |
 | **ucp discussion #1022** (mbenvenuto; comments including the resource and buffer points and the catalog-side input from the Meta contributor) | Services versus bookable resources; two-phase hold and commit; setup and cleanup buffers | Buffers as a stated rule for adjacent hires, with a tested boundary |
-| **ucp#479** (nanne-rl, booking availability) | Day and slot views, `available_count`, capacity | Availability that returns the **peak** free quantity over the widened period |
+| **ucp#479** (issue; nanne-rl, booking availability) | Day and slot views, `available_count`, capacity | Availability that returns the **peak** free quantity over the widened period |
 | **ucp discussion #1198** (saschawitaseck) | Long provisional holds and ranked second holds for venues | Not covered. This draft is the short-lease hold only; see open question 3 |
-| **ucp#1128** (Flyger1an) | Price-changing reschedule: quote first, keep the original until the buyer approves | Adopted in §7 and tested for multi-line holds |
+| **ucp#1128** (issue; Flyger1an) | Price-changing reschedule: quote first, keep the original until the buyer approves | Adopted in §7 and tested for multi-line holds |
 | **ucp discussion #1165** (mortgages11-sketch) | Quote-first enquiry that precedes any slot | Out of scope here; a quote leads to a hold, which this draft covers |
-| **UCP lodging vertical** | Shipped precedent for availability, holds and cancellation | Same lifecycle shape; no room or rate inventory here |
+| **UCP lodging booking capability** (`dev.ucp.lodging.booking`; a draft on the UCP main branch, not in release 2026-08-25) | A booking session that may place a temporary soft hold on inventory, with cancellation | A similar lifecycle; no room or rate inventory here |
 | **[ucp-purchasing-authority](https://github.com/HereWide/ucp-purchasing-authority/blob/main/SPEC.md)** (sibling draft) | Concurrency-safe organisational budget reservation | §9: the two reservations cooperate |
 
-We did not use `ligament-oss/ucp-scheduling-extension` (no licence). Nothing in this repository is derived from another party's code.
+We did not use `ligament-oss/ucp-scheduling-extension` (no licence). No code, text or schemas were copied from another project; USP's hold state names and three of its reason codes are reused as identifiers, for compatibility.
 
 ## 3. Model
 
@@ -54,7 +54,7 @@ We did not use `ligament-oss/ucp-scheduling-extension` (no licence). Nothing in 
 
 **Buffers.** Two hires of one unit conflict when their widened intervals overlap. Equivalently, the gap between them must be at least the first one's after-buffer plus the second one's before-buffer. A delivery line occupies the van only in its own slot, before and after the hire, not during it.
 
-**Price** is illustrative: `quantity x unit price x started UTC days of the hire`, summed. A supplier may price however it likes; the reservation only needs a total in minor units and a currency (§7 depends on the total changing).
+**Price** is illustrative: `quantity x unit price x started 24-hour periods of the hire`, summed. A supplier may price however it likes; the reservation only needs a total in minor units and a currency (§7 depends on the total changing).
 
 ## 4. Atomic multi-resource holds
 
@@ -65,7 +65,7 @@ A hold request names a period, a list of lines, an idempotency key and optionall
 3. Expire the hold at `expires_at`. After that instant its quantities MUST NOT count against anyone, even before a clean-up worker has run.
 4. Return the total price and `expires_at`.
 
-TTL is the supplier's choice within a stated range (the reference accepts 1 second to 24 hours, default 15 minutes; USP suggests 5 to 10 minutes for slot holds, and equipment packages usually need longer because a person or a budget approval may sit in the path).
+TTL is the supplier's choice within a stated range (the reference accepts 1 second to 24 hours, default 15 minutes; USP says businesses SHOULD set a hold TTL between 5 and 10 minutes, and equipment packages usually need longer because a person or a budget approval may sit in the path).
 
 ## 5. Concurrency rules
 
@@ -144,14 +144,16 @@ The same pattern fits a reschedule that raises the price: obtain authority for t
 
 | UCP checkout | This draft |
 |---|---|
-| Create checkout session | **Place a hold.** The hold id is the checkout reference an authority receipt binds to |
+| Create checkout | **Place a hold.** The hold id is the checkout reference an authority receipt binds to |
 | Update checkout | Reschedule while held: a new hold replaces it. A hold's lines are not mutated |
 | `ready_for_complete` | Hold `active` and, if required, budget held |
 | `requires_escalation` | Budget approval pending (the authority draft's escalation) |
 | Complete checkout | **Confirm**, with the authority receipt checked live where one is required |
 | `completed` with an order | Booking |
 | Cancel checkout | Release the hold |
-| Idempotency key | `(requester, idempotency_key)`, same replay and conflict semantics |
+| `Idempotency-Key` header | `(requester, idempotency_key)`, same replay and conflict semantics |
+
+In UCP's extension model this draft would be a vendor extension that declares `extends: dev.ucp.shopping.checkout` and adds top-level fields to the checkout object; UCP has no `extensions` wrapper. See [examples/ucp-checkout-mapping.json](examples/ucp-checkout-mapping.json).
 
 | USP | This draft |
 |---|---|

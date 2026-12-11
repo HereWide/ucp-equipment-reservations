@@ -4,7 +4,7 @@
 
 Commercial equipment hire is rarely one resource. A conference package is equipment with quantities, accessories, a technician, and delivery and collection slots, each with buffers between hires. An agent that holds five of six lines has not booked anything, and a reschedule that drops the original before the new dates are secured can lose the booking. This repository specifies and demonstrates how to hold, confirm, reschedule and cancel such a package safely, and how it cooperates with a separate budget reservation.
 
-It builds on the Local Services charter (ucp#922), the Wix Universal Scheduling Protocol (Apache-2.0), and ucp discussions #1022, #1198, #1165 and #1128 and issue #479. See [SPEC.md](SPEC.md) section 2 for what each contributes and what is added.
+It builds on the Local Services charter (ucp#922), the Wix Universal Scheduling Protocol (Apache-2.0), ucp issues #479 and #1128, and ucp discussions #1022, #1198 and #1165. See [SPEC.md](SPEC.md) section 2 for what each contributes and what is added.
 
 - **[SPEC.md](SPEC.md):** atomic multi-resource holds with a TTL, buffers, concurrency rules, idempotency, confirmation, rescheduling (new hold first, price changes need re-authorisation), cancellation, expiry, cooperation with a budget reservation, stable reason codes, mapping onto UCP checkout and USP, and open questions.
 - **[schemas/](schemas/):** JSON Schema (draft 2020-12) for the resource, package, availability query and response, hold request and response, booking, reschedule and refusal.
@@ -61,7 +61,7 @@ There are resources with quantities, packages of lines, and holds with a TTL tha
 - **Measurements come from one Windows development machine.** They indicate behaviour; they are not capacity claims. Correctness does not depend on them.
 - **This is not an approved UCP capability**, and no UCP council has reviewed it. The schemas' `$id` addresses under https://herewide.com resolve once they are hosted there; until then, use the files in [schemas/](schemas/).
 - **The budget cooperation is compensated, not distributed-atomic.** Each step is atomic on its own, failures are undone explicitly, and unknown outcomes are left for a person (SPEC.md section 9).
-- **Prices are per unit per started UTC day,** with no local-time-zone pricing, seasonal rates or deposits.
+- **Prices are per unit per started 24-hour period of the hire,** with no local-time-zone pricing, seasonal rates or deposits.
 - **No independent security review has taken place.** [SECURITY.md](SECURITY.md) and the specification's security section describe the threat model as written, not an external assessment.
 
 ## Status, maintainer and licence

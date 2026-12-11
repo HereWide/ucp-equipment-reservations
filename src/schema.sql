@@ -10,7 +10,7 @@ create table if not exists resources (
   buffer_before_s int not null default 0 check (buffer_before_s >= 0),
   buffer_after_s int not null default 0 check (buffer_after_s >= 0),
   currency char(3) not null check (currency ~ '^[A-Z]{3}$'),
-  price_minor bigint not null default 0 check (price_minor >= 0)   -- per unit, per started UTC day of the hire
+  price_minor bigint not null default 0 check (price_minor >= 0)   -- per unit, per started 24-hour period of the hire
 );
 
 create table if not exists holds (
