@@ -198,7 +198,8 @@ export class Reservations {
           if (!b) throw new ReservationError('invalid_transition', 409, { state: 'converted' });
           return { ...Reservations.booking(b), replayed: true };
         }
-        if (hold.state !== 'active' && !(opts.allowUncertain && hold.state === 'uncertain')) throw new ReservationError('hold_expired', 410, { state: hold.state });
+        if (hold.state === 'uncertain' && !opts.allowUncertain) throw new ReservationError('invalid_transition', 409, { state: hold.state, fix: 'An uncertain hold is settled by reconciliation.' });
+        if (hold.state !== 'active' && hold.state !== 'uncertain') throw new ReservationError('hold_expired', 410, { state: hold.state });
         await c.query('select 1 from resources where id in (select resource_id from hold_lines where hold_id = $1) order by id for update', [holdId]);
         // The clock is read AFTER the resource locks: a competing hold that already treated this one as lapsed was serialised first.
         if (hold.state === 'active' && (await c.query('select $1::timestamptz <= clock_timestamp() as gone', [hold.expires_at])).rows[0].gone) throw new ReservationError('hold_expired', 410);
