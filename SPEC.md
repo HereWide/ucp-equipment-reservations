@@ -133,6 +133,7 @@ The booking is confirmed **only when both are held**:
 | The hold **lapses** after the budget was reserved | The expiry worker releases the budget hold with it. Confirmation refuses (`hold_expired`) and the agent releases the budget |
 | **Confirmation is refused** | The budget hold is released. If that release fails too, the budget's own TTL is the backstop |
 | The budget answer is **lost or ambiguous** (timeout, connection reset) | The equipment hold becomes `uncertain`: it stays held, expiry skips it, nothing is retried. A person reconciles: confirm or release |
+| The budget answer is lost **after the hold has lapsed** | The hold is not revived, because its stock may already be held by someone else: the outcome is `hold_expired`. Any budget that was reserved lapses by its own TTL, and reconciliation flags it |
 | The budget **commit** answer is lost after confirmation | The booking becomes `uncertain`: equipment confirmed, money unknown. A person reconciles: it stands, or it is cancelled |
 
 Only an explicit refusal is treated as a "no". Any other failure is treated as "outcome unknown", because an automatic retry or compensation on an unknown outcome can double-book or double-spend. A separate reconciliation check SHOULD flag the three disagreements that can still arise: a hold lapsed with budget still held, a confirmed booking with no committed budget, and committed budget with no confirmed booking.

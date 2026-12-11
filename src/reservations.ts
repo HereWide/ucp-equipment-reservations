@@ -270,7 +270,9 @@ export class Reservations {
       ref = (await budget.reserve({ ref: hold.id, amountMinor: hold.totalMinor, currency: hold.currency, idempotencyKey: hold.id })).id;
     } catch (e) {
       if (e instanceof BudgetRefused) { await this.release(hold.id, input.requester, 'budget_refused'); return { outcome: 'refused', reason: e.reason, holdId: hold.id }; }
-      await this.markUncertain(hold.id); // unknown outcome: keep the equipment held, do not retry, a person reconciles
+      // Unknown outcome: keep the equipment held, do not retry, a person reconciles. A hold that has already lapsed is not
+      // revived (its stock may be someone else's by now); the budget side's TTL and reconciliation cover any budget held.
+      if (!(await this.markUncertain(hold.id))) return { outcome: 'refused', reason: 'hold_expired', holdId: hold.id };
       return { outcome: 'uncertain', holdId: hold.id };
     }
     await this.pool.query('update holds set budget_ref = $2 where id = $1', [hold.id, ref]);
@@ -291,8 +293,17 @@ export class Reservations {
     return { outcome: 'confirmed', hold: { ...hold, state: 'converted' }, booking };
   }
 
-  private markUncertain(holdId: string) {
-    return this.pool.query(`update holds set state = 'uncertain' where id = $1 and state = 'active'`, [holdId]);
+  /** Turn a still-live active hold into `uncertain`. Same lock order and clock rule as `confirm`, so a lapsed hold whose stock a competitor has taken is never revived. */
+  private markUncertain(holdId: string): Promise<boolean> {
+    return this.tx(async (c) => {
+      const pre = await c.query<{ replaces_booking_id: string | null }>('select replaces_booking_id from holds where id = $1', [holdId]);
+      if (pre.rows[0]?.replaces_booking_id) await c.query('select 1 from bookings where id = $1 for update', [pre.rows[0].replaces_booking_id]);
+      const h = await c.query<{ state: string }>('select state from holds where id = $1 for update', [holdId]);
+      if (h.rows[0]?.state !== 'active') return false;
+      await c.query('select 1 from resources where id in (select resource_id from hold_lines where hold_id = $1) order by id for update', [holdId]);
+      const r = await c.query(`update holds set state = 'uncertain' where id = $1 and state = 'active' and expires_at > clock_timestamp()`, [holdId]);
+      return r.rowCount === 1;
+    });
   }
 
   /** A person settles an `uncertain` hold: confirm it (if the money is confirmed) or release the equipment. */
