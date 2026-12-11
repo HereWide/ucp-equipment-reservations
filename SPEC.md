@@ -71,18 +71,18 @@ TTL is the supplier's choice within a stated range (the reference accepts 1 seco
 
 These are the rules that make the all-or-nothing guarantee hold under parallel buyers.
 
-1. **Lock in a fixed order.** Every operation that changes occupancy locks the resource rows it touches, in resource id order (`SELECT … ORDER BY id FOR UPDATE`). A fixed order means two packages that overlap on several resources cannot deadlock. Holding the lock is what serialises competitors for one resource. Requests for unrelated resources do not wait for each other.
+1. **Lock in a fixed order.** Every operation that adds or keeps occupancy (hold, confirm, marking a hold `uncertain`) locks the resource rows it touches, in resource id order (`SELECT … ORDER BY id FOR UPDATE`). A fixed order means two packages that overlap on several resources cannot deadlock. Holding the lock is what serialises competitors for one resource. Requests for unrelated resources do not wait for each other. Operations that only free stock (release, cancel, expiry) need no resource lock: a competitor that has not yet seen the freed stock is refused, never over-allocated.
 2. **Check after locking.** Availability is read after the locks are held, using a clock read after the locks (`clock_timestamp()`), never before.
-3. **Confirm locks too.** Confirmation locks the same resource rows and reads the clock after them. Otherwise a competing request that already treated an expiring hold as free could commit while the original is confirmed at the last instant, and the stock would be over-allocated. With the lock, one of the two is serialised first and the other sees the result.
+3. **Confirm locks too.** Confirmation, and turning an active hold `uncertain` (§9), lock the same resource rows and read the clock after them. Otherwise a competing request that already treated an expiring hold as free could commit while the original is confirmed at the last instant, and the stock would be over-allocated. With the lock, one of the two is serialised first and the other sees the result.
 4. **Lazy expiry plus a worker.** A lapsed hold stops counting by its timestamp alone. A worker marks it `expired` for tidiness and to run compensations. Many workers MAY run at once: each claims lapsed holds with `FOR UPDATE SKIP LOCKED`, so each hold is released exactly once.
-5. **Lock order across tables:** booking, then hold, then resources.
-6. The invariant "units in use never exceed stock at any instant" is checked by the tests against the stored rows, not only by the responses.
+5. **Lock order across tables:** booking, then hold, then resources. A reschedule hold releases the replacement it supersedes after taking the resource locks; that is safe because every operation that locks a replacement hold together with other rows takes the booking first.
+6. The invariant "units in use never exceed stock at any instant" is checked by the tests against the stored rows, not only by the responses. The one deliberate exception: while a reschedule is pending, the booking and its replacement both stay stored, and stock is counted for them once against the new hold only; other requesters see both.
 
 ## 6. Idempotency, confirmation, cancellation, expiry
 
 **Idempotency.** `(requester, idempotency_key)` is unique. The same key with the same request returns the **same hold** (marked `replayed`). The same key with a different request is `idempotency_conflict`. Identical concurrent requests produce one hold. Confirming a hold that is already `converted` returns the **same booking** (USP's idempotent replay). Releasing a hold that is not active, and cancelling a cancelled booking, are not errors.
 
-**Confirmation.** Converts an `active` hold to a booking in one transaction; the stock is already occupied, so confirmation cannot fail for lack of stock. It fails only if the hold lapsed (`hold_expired`) or is in a state that cannot convert (`invalid_transition`). A hold found lapsed at confirmation is marked `expired`.
+**Confirmation.** Converts an `active` hold to a booking in one transaction; the stock is already occupied, so confirmation cannot fail for lack of stock. It fails only if the hold lapsed or was released (`hold_expired`), is in a state that cannot convert, such as `uncertain` (`invalid_transition`), or, for a reschedule, the total changed without approval (`price_changed`, §7). A hold found lapsed at confirmation is marked `expired`.
 
 **Cancellation.** Marks the booking `cancelled` and releases its hold and any pending reschedule hold in one transaction. Money owed back is the supplier's policy and out of scope; the response SHOULD say what was paid so the buyer's agent can claim it.
 
